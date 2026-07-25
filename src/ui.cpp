@@ -413,6 +413,16 @@ void renderIdle() {
   display.setFont(u8g2_font_6x10_tf);
   display.drawStr(0, 9, DeviceConfig::nickname());
 
+  // Radio group channel, one blank column right of the name -- a permanent
+  // reminder of which of the 10 channels this device is on, since it
+  // otherwise only shows up buried in the settings menu.
+  int leftEndX = 6 * static_cast<int>(strlen(DeviceConfig::nickname()));
+  char chStr[6];
+  snprintf(chStr, sizeof(chStr), "CH%u", DeviceConfig::channel());
+  int chX = leftEndX + 6;
+  display.drawStr(chX, 9, chStr);
+  leftEndX = chX + 6 * static_cast<int>(strlen(chStr));
+
   // Right-aligned header block: "active/total" rider counter, then own battery.
   int rightX = 128;
   if (batteryAvailableForDisplay) {
@@ -439,12 +449,11 @@ void renderIdle() {
   }
 
   if (muted) {
-    // Centered in whatever is free between the own name and the right block,
-    // nudged right of the name when the counters get wide.
-    int nameEndX = 6 * static_cast<int>(strlen(DeviceConfig::nickname()));
-    int x = (nameEndX + rightX) / 2 - (6 * 5) / 2;
-    if (x < nameEndX + 3) {
-      x = nameEndX + 3;
+    // Centered in whatever is free between the name/channel block and the
+    // right block, nudged right when the counters get wide.
+    int x = (leftEndX + rightX) / 2 - (6 * 5) / 2;
+    if (x < leftEndX + 3) {
+      x = leftEndX + 3;
     }
     display.drawStr(x, 9, "MUTE");
   }
