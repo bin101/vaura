@@ -573,53 +573,117 @@ void renderMenu() {
   display.drawStr(0, 61, "short=next long=send");
 }
 
-// Font ladder for the big warning-label auto-fit in renderIncoming(), largest
-// first. The fub* faces (Bitstream Vera Bold at a few pixel sizes) are only
-// used here; the 9x15 bold at the end is the pre-existing font already used
-// elsewhere in this file, kept as the guaranteed-fits floor (it's what
-// renderIncoming() used exclusively before this auto-fit existed).
-const uint8_t *const kWarningFontLadder[] = {
-    u8g2_font_fub25_tf,
-    u8g2_font_fub20_tf,
-    u8g2_font_fub17_tf,
-    u8g2_font_9x15B_tf,
-};
-const size_t kWarningFontLadderCount =
-    sizeof(kWarningFontLadder) / sizeof(kWarningFontLadder[0]);
+// Stylized warning icons for renderIncoming(), one per Protocol::WarningType.
+// Drawn with plain U8g2 vector primitives (matches the rest of this file --
+// no XBM/bitmap assets anywhere) into a shared ~28px-tall box, `top` being
+// its top row and `cx` its horizontal center. Trial replacement for the
+// previous big-text-only rendering (see git history): a glance at a shape
+// reads faster mid-ride than a word does, so the icon now carries the
+// primary meaning and the original text label drops to a small caption.
+//
+// A couple of shapes use the "fill then erase" trick to get an outline or a
+// chamfered corner out of U8g2's filled-only primitives (drawBox/drawTriangle
+// have no unfilled counterpart at this size): draw solid in color 1, cut the
+// unwanted part away by drawing over it in color 0, then switch back to 1
+// before drawing anything that belongs on top.
 
-// Splits `text` into two lines at its last space or '/' (dropping the
-// delimiter) -- e.g. "CAR BEHIND" -> "CAR" / "BEHIND", "BRAKING/STOP" ->
-// "BRAKING" / "STOP". Returns false if there is no such break point (a
-// single word, e.g. "ATTENTION!"), leaving the buffers untouched.
-bool splitLabelInTwo(const char *text, char *line1, size_t line1Size, char *line2,
-                      size_t line2Size) {
-  const char *breakAt = nullptr;
-  for (const char *p = text; *p != '\0'; ++p) {
-    if (*p == ' ' || *p == '/') {
-      breakAt = p; // keep scanning -- we want the LAST match
-    }
+// CarBehind: an approaching-arrow chevron over a small car silhouette --
+// "something behind you, closing in."
+void drawWarnIconCarBehind(int cx, int top) {
+  display.setDrawColor(1);
+  display.drawTriangle(cx, top, cx - 7, top + 7, cx + 7, top + 7); // chevron
+  display.drawRBox(cx - 9, top + 8, 18, 8, 2);                     // cabin
+  display.drawRBox(cx - 16, top + 14, 32, 10, 2);                  // body
+  display.drawDisc(cx - 9, top + 25, 3);                           // wheels
+  display.drawDisc(cx + 9, top + 25, 3);
+}
+
+// HazardAhead: the universal warning triangle with an exclamation mark.
+// The outline is a filled triangle with a smaller filled triangle of the
+// opposite color cut out of its middle.
+void drawWarnIconHazard(int cx, int top) {
+  display.setDrawColor(1);
+  display.drawTriangle(cx, top, cx - 20, top + 27, cx + 20, top + 27);
+  display.setDrawColor(0);
+  display.drawTriangle(cx, top + 6, cx - 14, top + 24, cx + 14, top + 24);
+  display.setDrawColor(1);
+  display.drawBox(cx - 2, top + 11, 4, 9);
+  display.drawDisc(cx, top + 24, 2);
+}
+
+// Stopping: a stop-sign octagon -- a filled square with its four corners
+// chamfered off by erasing a small triangle at each one.
+void drawWarnIconStopping(int cx, int top) {
+  display.setDrawColor(1);
+  display.drawBox(cx - 14, top, 28, 28);
+  display.setDrawColor(0);
+  display.drawTriangle(cx - 14, top, cx - 8, top, cx - 14, top + 6);
+  display.drawTriangle(cx + 8, top, cx + 14, top, cx + 14, top + 6);
+  display.drawTriangle(cx - 14, top + 22, cx - 14, top + 28, cx - 8, top + 28);
+  display.drawTriangle(cx + 14, top + 22, cx + 8, top + 28, cx + 14, top + 28);
+  display.setDrawColor(1);
+}
+
+// Regroup: a small cluster of person glyphs (head disc + tapering-body
+// triangle) -- "come together / wait as a group."
+void drawWarnIconRegroup(int cx, int top) {
+  display.setDrawColor(1);
+  const int xs[] = {cx - 14, cx, cx + 14};
+  const int ys[] = {top + 2, top + 6, top + 2}; // center one drawn "closer"
+  for (int i = 0; i < 3; ++i) {
+    int x = xs[i];
+    int y = ys[i];
+    display.drawDisc(x, y + 3, 3);
+    display.drawTriangle(x - 6, y + 18, x + 6, y + 18, x, y + 7);
   }
-  if (breakAt == nullptr) {
-    return false;
+}
+
+// Attention: a bold "!" inside a ring -- deliberately distinct from the
+// hazard triangle since this is the blind double-click emergency gesture,
+// generic on purpose (see WarningType::Attention).
+void drawWarnIconAttention(int cx, int top) {
+  display.setDrawColor(1);
+  display.drawDisc(cx, top + 14, 14);
+  display.setDrawColor(0);
+  display.drawDisc(cx, top + 14, 11);
+  display.setDrawColor(1);
+  display.drawBox(cx - 2, top + 5, 4, 12);
+  display.drawDisc(cx, top + 21, 2);
+}
+
+void drawWarnIcon(Protocol::WarningType type, int cx, int top) {
+  switch (type) {
+    case Protocol::WarningType::CarBehind:
+      drawWarnIconCarBehind(cx, top);
+      return;
+    case Protocol::WarningType::HazardAhead:
+      drawWarnIconHazard(cx, top);
+      return;
+    case Protocol::WarningType::Stopping:
+      drawWarnIconStopping(cx, top);
+      return;
+    case Protocol::WarningType::Regroup:
+      drawWarnIconRegroup(cx, top);
+      return;
+    case Protocol::WarningType::Attention:
+      drawWarnIconAttention(cx, top);
+      return;
   }
-  size_t firstLen = static_cast<size_t>(breakAt - text);
-  size_t copyLen = firstLen < line1Size - 1 ? firstLen : line1Size - 1;
-  memcpy(line1, text, copyLen);
-  line1[copyLen] = '\0';
-  strncpy(line2, breakAt + 1, line2Size - 1);
-  line2[line2Size - 1] = '\0';
-  return true;
+  // Defensive fallback: Protocol::decode() already rejects any on-wire byte
+  // outside the enum, so this only guards against an in-process bad value.
+  drawWarnIconAttention(cx, top);
 }
 
 // Full-screen alert: deliberately built around the two-tone panel rather than
 // fighting it. The yellow strip (rows 0-15) answers "who" -- the affected
 // rider's name, centered and bold. The blue region below answers "what" --
-// the warning label, picked as large as it fits from kWarningFontLadder and
-// word-wrapped to two lines when a single line would run off the sides. No
-// "WARNING from" prefix: taking over the whole screen plus the beep pattern
-// already make the context unambiguous, so that space goes to a bigger name.
-// Stays up for the full UI_INCOMING_DISPLAY_MS (see kTimeouts); the footer's
-// short-click dismiss still works throughout.
+// a stylized icon for the warning type (trial: replaces the old big text
+// label, see drawWarnIcon() above), with the original short label kept as a
+// small caption underneath so meaning stays unambiguous while riders learn
+// the icons. No "WARNING from" prefix: taking over the whole screen plus the
+// beep pattern already make the context unambiguous, so that space goes to a
+// bigger name. Stays up for the full UI_INCOMING_DISPLAY_MS (see kTimeouts);
+// a short click dismisses it throughout.
 void renderIncoming() {
   display.setFont(u8g2_font_9x15B_tf);
   int nameW = display.getStrWidth(incomingSenderNickname);
@@ -629,62 +693,11 @@ void renderIncoming() {
   }
   display.drawStr(nameX, 12, incomingSenderNickname);
 
-  const char *label = Protocol::warningLabel(incomingType);
-  constexpr int kMaxWidth = 124;   // 2px margin either side of the 128px panel
-  constexpr int kBandTop = 16;     // top of the panel's blue region
-  constexpr int kBandBottom = 51;  // leaves room for the footer below
-  constexpr int kLineGap = 2;
-
-  char line1Buf[24];
-  char line2Buf[24];
-  bool hasTwoLines = splitLabelInTwo(label, line1Buf, sizeof(line1Buf), line2Buf, sizeof(line2Buf));
-
-  // Default/fallback: smallest font, single line -- this is exactly what
-  // renderIncoming() always did before the auto-fit, so it's a safe floor if
-  // (unexpectedly) nothing in the ladder measures as fitting.
-  const uint8_t *chosenFont = kWarningFontLadder[kWarningFontLadderCount - 1];
-  bool chosenTwoLines = false;
-  for (size_t i = 0; i < kWarningFontLadderCount; ++i) {
-    display.setFont(kWarningFontLadder[i]);
-    int ascent = display.getAscent();
-    int descent = -display.getDescent(); // getDescent() is <= 0
-    int lineHeight = ascent + descent;
-
-    if (display.getStrWidth(label) <= kMaxWidth && lineHeight <= (kBandBottom - kBandTop)) {
-      chosenFont = kWarningFontLadder[i];
-      chosenTwoLines = false;
-      break;
-    }
-    if (hasTwoLines) {
-      int twoLineHeight = 2 * lineHeight + kLineGap;
-      if (display.getStrWidth(line1Buf) <= kMaxWidth && display.getStrWidth(line2Buf) <= kMaxWidth &&
-          twoLineHeight <= (kBandBottom - kBandTop)) {
-        chosenFont = kWarningFontLadder[i];
-        chosenTwoLines = true;
-        break;
-      }
-    }
-  }
-
-  display.setFont(chosenFont);
-  int ascent = display.getAscent();
-  int descent = -display.getDescent();
-  int lineHeight = ascent + descent;
-  if (chosenTwoLines) {
-    int blockHeight = 2 * lineHeight + kLineGap;
-    int top = kBandTop + (kBandBottom - kBandTop - blockHeight) / 2;
-    int baseline1 = top + ascent;
-    int baseline2 = baseline1 + lineHeight + kLineGap;
-    display.drawStr((128 - display.getStrWidth(line1Buf)) / 2, baseline1, line1Buf);
-    display.drawStr((128 - display.getStrWidth(line2Buf)) / 2, baseline2, line2Buf);
-  } else {
-    int top = kBandTop + (kBandBottom - kBandTop - lineHeight) / 2;
-    int baseline = top + ascent;
-    display.drawStr((128 - display.getStrWidth(label)) / 2, baseline, label);
-  }
+  drawWarnIcon(incomingType, /*cx=*/64, /*top=*/17);
 
   display.setFont(u8g2_font_6x10_tf);
-  display.drawStr(0, 61, "short = dismiss");
+  const char *label = Protocol::warningLabel(incomingType);
+  display.drawStr((128 - display.getStrWidth(label)) / 2, 58, label);
 }
 
 void renderRename() {

@@ -56,8 +56,10 @@ plus a single beep.
 
 ![Incoming warning](mockups/incoming-warning.svg)
 
-**Incoming warning.** Takes over the screen immediately, even mid-menu. **Short press** dismisses
-it — there is no acknowledgement, nothing is sent back.
+**Incoming warning.** Takes over the screen immediately, even mid-menu. The warning type is shown
+as a stylized icon (trial: replaces the previous big text label) with the short label kept as a
+caption underneath. **Short press** dismisses it — there is no acknowledgement, nothing is sent
+back.
 
 ![Still dropped off prompt](mockups/dismiss-prompt.svg)
 

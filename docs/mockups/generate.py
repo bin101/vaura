@@ -148,9 +148,23 @@ b += text(0, 61, "short=next long=send", size=8)
 write("send-menu", b)
 
 # --- 8. Incoming warning ------------------------------------------------------
-b = header("WARNING from MAX")
-b += text(0, 34, "HAZARD AHEAD", size=13, weight="bold")
-b += text(0, 61, "short = dismiss", size=8)
+# Mirrors ui.cpp's renderIncoming(): centered bold name in the yellow strip
+# (no "WARNING from" prefix, no header hline), a stylized icon for the
+# warning type in the blue band (here: the hazard triangle, drawWarnIconHazard()
+# in ui.cpp -- outlined instead of the firmware's fill-then-erase trick, which
+# is a monochrome-framebuffer detail that doesn't apply to SVG), and the
+# original short label kept as a small caption underneath.
+def warning_icon_hazard(cx=64, top=17):
+    out = (f'  <polygon points="{cx},{top} {cx-20},{top+27} {cx+20},{top+27}" '
+           f'fill="none" stroke="{BLUE}" stroke-width="2" filter="url(#glowB)"/>\n')
+    out += f'  <rect x="{cx-2}" y="{top+11}" width="4" height="9" class="b" filter="url(#glowB)"/>\n'
+    out += f'  <circle cx="{cx}" cy="{top+24}" r="2" class="b" filter="url(#glowB)"/>\n'
+    return out
+
+
+b = text(64, 12, "MAX", cls="y", size=13, weight="bold", anchor="middle")
+b += warning_icon_hazard()
+b += text(64, 58, "HAZARD AHEAD", size=8, anchor="middle")
 write("incoming-warning", b)
 
 # --- 9. Dismiss prompt --------------------------------------------------------
