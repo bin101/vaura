@@ -19,9 +19,10 @@
     .bdim { fill: #55889f; }
   </style>
   <rect x="-3" y="0" width="134" height="64" fill="#04070a"/>
-  <text x="0" y="9" font-size="8" text-anchor="start" class="y" filter="url(#glowY)">WARNING from MAX</text>
-  <line x1="0" y1="12" x2="128" y2="12" stroke="#ffd97a" stroke-width="1" class="y" filter="url(#glowY)"/>
-  <text x="0" y="34" font-size="13" font-weight="bold" text-anchor="start" class="b" filter="url(#glowB)">HAZARD AHEAD</text>
-  <text x="0" y="61" font-size="8" text-anchor="start" class="b" filter="url(#glowB)">short = dismiss</text>
+  <text x="64" y="12" font-size="13" font-weight="bold" text-anchor="middle" class="y" filter="url(#glowY)">MAX</text>
+  <polygon points="64,17 44,44 84,44" fill="none" stroke="#7ecbff" stroke-width="2" filter="url(#glowB)"/>
+  <rect x="62" y="28" width="4" height="9" class="b" filter="url(#glowB)"/>
+  <circle cx="64" cy="41" r="2" class="b" filter="url(#glowB)"/>
+  <text x="64" y="58" font-size="8" text-anchor="middle" class="b" filter="url(#glowB)">HAZARD AHEAD</text>
   <rect x="-3" y="0" width="134" height="64" fill="url(#scan)"/>
 </svg>
