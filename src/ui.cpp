@@ -573,15 +573,115 @@ void renderMenu() {
   display.drawStr(0, 61, "short=next long=send");
 }
 
-void renderIncoming() {
-  display.setFont(u8g2_font_6x10_tf);
-  char header[24];
-  snprintf(header, sizeof(header), "WARNING from %s", incomingSenderNickname);
-  display.drawStr(0, 9, header);
-  display.drawHLine(0, 12, 128);
+// Font ladder for the big warning-label auto-fit in renderIncoming(), largest
+// first. The fub* faces (Bitstream Vera Bold at a few pixel sizes) are only
+// used here; the 9x15 bold at the end is the pre-existing font already used
+// elsewhere in this file, kept as the guaranteed-fits floor (it's what
+// renderIncoming() used exclusively before this auto-fit existed).
+const uint8_t *const kWarningFontLadder[] = {
+    u8g2_font_fub25_tf,
+    u8g2_font_fub20_tf,
+    u8g2_font_fub17_tf,
+    u8g2_font_9x15B_tf,
+};
+const size_t kWarningFontLadderCount =
+    sizeof(kWarningFontLadder) / sizeof(kWarningFontLadder[0]);
 
+// Splits `text` into two lines at its last space or '/' (dropping the
+// delimiter) -- e.g. "CAR BEHIND" -> "CAR" / "BEHIND", "BRAKING/STOP" ->
+// "BRAKING" / "STOP". Returns false if there is no such break point (a
+// single word, e.g. "ATTENTION!"), leaving the buffers untouched.
+bool splitLabelInTwo(const char *text, char *line1, size_t line1Size, char *line2,
+                      size_t line2Size) {
+  const char *breakAt = nullptr;
+  for (const char *p = text; *p != '\0'; ++p) {
+    if (*p == ' ' || *p == '/') {
+      breakAt = p; // keep scanning -- we want the LAST match
+    }
+  }
+  if (breakAt == nullptr) {
+    return false;
+  }
+  size_t firstLen = static_cast<size_t>(breakAt - text);
+  size_t copyLen = firstLen < line1Size - 1 ? firstLen : line1Size - 1;
+  memcpy(line1, text, copyLen);
+  line1[copyLen] = '\0';
+  strncpy(line2, breakAt + 1, line2Size - 1);
+  line2[line2Size - 1] = '\0';
+  return true;
+}
+
+// Full-screen alert: deliberately built around the two-tone panel rather than
+// fighting it. The yellow strip (rows 0-15) answers "who" -- the affected
+// rider's name, centered and bold. The blue region below answers "what" --
+// the warning label, picked as large as it fits from kWarningFontLadder and
+// word-wrapped to two lines when a single line would run off the sides. No
+// "WARNING from" prefix: taking over the whole screen plus the beep pattern
+// already make the context unambiguous, so that space goes to a bigger name.
+// Stays up for the full UI_INCOMING_DISPLAY_MS (see kTimeouts); the footer's
+// short-click dismiss still works throughout.
+void renderIncoming() {
   display.setFont(u8g2_font_9x15B_tf);
-  display.drawStr(0, 34, Protocol::warningLabel(incomingType));
+  int nameW = display.getStrWidth(incomingSenderNickname);
+  int nameX = (128 - nameW) / 2;
+  if (nameX < 0) {
+    nameX = 0;
+  }
+  display.drawStr(nameX, 12, incomingSenderNickname);
+
+  const char *label = Protocol::warningLabel(incomingType);
+  constexpr int kMaxWidth = 124;   // 2px margin either side of the 128px panel
+  constexpr int kBandTop = 16;     // top of the panel's blue region
+  constexpr int kBandBottom = 51;  // leaves room for the footer below
+  constexpr int kLineGap = 2;
+
+  char line1Buf[24];
+  char line2Buf[24];
+  bool hasTwoLines = splitLabelInTwo(label, line1Buf, sizeof(line1Buf), line2Buf, sizeof(line2Buf));
+
+  // Default/fallback: smallest font, single line -- this is exactly what
+  // renderIncoming() always did before the auto-fit, so it's a safe floor if
+  // (unexpectedly) nothing in the ladder measures as fitting.
+  const uint8_t *chosenFont = kWarningFontLadder[kWarningFontLadderCount - 1];
+  bool chosenTwoLines = false;
+  for (size_t i = 0; i < kWarningFontLadderCount; ++i) {
+    display.setFont(kWarningFontLadder[i]);
+    int ascent = display.getAscent();
+    int descent = -display.getDescent(); // getDescent() is <= 0
+    int lineHeight = ascent + descent;
+
+    if (display.getStrWidth(label) <= kMaxWidth && lineHeight <= (kBandBottom - kBandTop)) {
+      chosenFont = kWarningFontLadder[i];
+      chosenTwoLines = false;
+      break;
+    }
+    if (hasTwoLines) {
+      int twoLineHeight = 2 * lineHeight + kLineGap;
+      if (display.getStrWidth(line1Buf) <= kMaxWidth && display.getStrWidth(line2Buf) <= kMaxWidth &&
+          twoLineHeight <= (kBandBottom - kBandTop)) {
+        chosenFont = kWarningFontLadder[i];
+        chosenTwoLines = true;
+        break;
+      }
+    }
+  }
+
+  display.setFont(chosenFont);
+  int ascent = display.getAscent();
+  int descent = -display.getDescent();
+  int lineHeight = ascent + descent;
+  if (chosenTwoLines) {
+    int blockHeight = 2 * lineHeight + kLineGap;
+    int top = kBandTop + (kBandBottom - kBandTop - blockHeight) / 2;
+    int baseline1 = top + ascent;
+    int baseline2 = baseline1 + lineHeight + kLineGap;
+    display.drawStr((128 - display.getStrWidth(line1Buf)) / 2, baseline1, line1Buf);
+    display.drawStr((128 - display.getStrWidth(line2Buf)) / 2, baseline2, line2Buf);
+  } else {
+    int top = kBandTop + (kBandBottom - kBandTop - lineHeight) / 2;
+    int baseline = top + ascent;
+    display.drawStr((128 - display.getStrWidth(label)) / 2, baseline, label);
+  }
 
   display.setFont(u8g2_font_6x10_tf);
   display.drawStr(0, 61, "short = dismiss");
