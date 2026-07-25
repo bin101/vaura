@@ -43,7 +43,19 @@ void refreshIfDue() {
   // Out-of-range readings simply keep the last known-good value rather than
   // being trusted.
   if (busVoltage >= 0.0f && busVoltage <= 5.0f) {
-    lastMillivolts = static_cast<uint16_t>(busVoltage * 1000.0f);
+    uint16_t raw = static_cast<uint16_t>(busVoltage * 1000.0f);
+    // EMA rather than taking the raw reading verbatim: smooths out the load
+    // noise that otherwise turns into a flickering displayed percent (see
+    // BATTERY_EMA_ALPHA_PERCENT). Skip it on the very first-ever reading so
+    // the display doesn't ramp up from a zeroed lastMillivolts.
+    if (!hasEverRead) {
+      lastMillivolts = raw;
+    } else {
+      lastMillivolts = static_cast<uint16_t>(
+          (static_cast<uint32_t>(raw) * BATTERY_EMA_ALPHA_PERCENT +
+           static_cast<uint32_t>(lastMillivolts) * (100 - BATTERY_EMA_ALPHA_PERCENT)) /
+          100);
+    }
   }
   // Adafruit_INA219::begin() calibrates for 32V/2A internally (see init()),
   // so getCurrent_mA() works out of the box -- no extra setCalibration_*()

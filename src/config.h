@@ -253,6 +253,14 @@ static_assert((BEEP_FREQUENCY_MAX_HZ - BEEP_FREQUENCY_MIN_HZ) / BEEP_FREQUENCY_S
 // The INA219 is polled at most this often; everything else reads the cached
 // value. Keeps the shared I2C bus (OLED!) free and the main loop fast.
 #define BATTERY_READ_INTERVAL_MS 1000UL
+// EMA weight (percent) given to each new voltage reading before it becomes
+// the cached lastMillivolts. The percent-vs-voltage curve is steep in its
+// middle segments (e.g. 0.2 %/mV around 3.6-3.7 V), so a few mV of
+// load-induced noise per ~1 s read otherwise shows up as the displayed
+// battery percent flickering back and forth. At one read per
+// BATTERY_READ_INTERVAL_MS, 30% smooths over a few seconds without making
+// the reading feel sluggish. Lower = smoother/slower to react.
+#define BATTERY_EMA_ALPHA_PERCENT 30
 // "Low" latches below LOW and only clears above CLEAR -- the 100 mV hysteresis
 // stops the warning from flapping while the voltage bounces around under load.
 // Same thresholds are used for the peers' battery level from their heartbeats.
